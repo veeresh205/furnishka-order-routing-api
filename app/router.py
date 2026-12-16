@@ -5,27 +5,32 @@ def route_order(order, drivers, trucks, assignments):
     """
     Find the best valid driver and truck for an order.
 
-    assignments format:
-    {
-        "order_id": {
-            "driver_id": "...",
-            "truck_id": "...",
-            "status": "assigned"
-        }
-    }
+    Hard constraints are checked before scoring.
+    The selected pair has the lowest calculated score.
     """
 
     order_id = order["order_id"]
 
-    # Idempotency: do not assign the same order twice.
+    # Idempotency: return an existing active assignment.
     if order_id in assignments:
         existing = assignments[order_id]
 
+        if existing.get("status") == "assigned":
+            return {
+                "success": True,
+                "already_assigned": True,
+                "assignment": existing,
+                "reason": "This order already has an active assignment.",
+            }
+
         return {
-            "success": True,
+            "success": False,
             "already_assigned": True,
-            "assignment": existing,
-            "reason": "This order already has an assignment.",
+            "order_id": order_id,
+            "reason": (
+                "This order already has a "
+                f"{existing.get('status')} assignment and cannot be routed again."
+            ),
         }
 
     used_drivers = {
@@ -40,6 +45,7 @@ def route_order(order, drivers, trucks, assignments):
     blocked = set()
 
     for truck in trucks:
+
         if truck["status"] != "available":
             blocked.add("Truck is not available")
             continue
@@ -65,12 +71,15 @@ def route_order(order, drivers, trucks, assignments):
             continue
 
         try:
-            distance = calculate_trip_distance(truck["depot"], order)
+            distance = calculate_trip_distance(
+                truck["depot"],
+                order,
+            )
         except ValueError:
             blocked.add("Unknown truck depot")
             continue
 
-        # Hard rule: pickup must be within 100 km of depot.
+        # Pickup must be within 100 km of the depot.
         if distance["depot_to_pickup_km"] > 100:
             blocked.add("Pickup is more than 100 km from depot")
             continue
@@ -78,6 +87,7 @@ def route_order(order, drivers, trucks, assignments):
         trip_hours = estimate_trip_hours(distance["total_distance_km"])
 
         for driver in drivers:
+
             if driver["depot"] != truck["depot"]:
                 blocked.add("Driver and truck are at different depots")
                 continue
@@ -102,12 +112,12 @@ def route_order(order, drivers, trucks, assignments):
                 blocked.add("Driver would exceed 9 driving hours")
                 continue
 
-            # Smaller trucks are preferred when they have enough capacity.
+            # Prefer trucks with less unused capacity.
             capacity_waste = (truck["capacity_kg"] - order["weight_kg"]) / truck[
                 "capacity_kg"
             ] + (truck["capacity_m3"] - order["volume_m3"]) / truck["capacity_m3"]
 
-            # Express orders prefer higher-rated drivers.
+            # Higher-rated drivers are preferred for express orders.
             rating_bonus = driver["rating"] if order["priority"] == "express" else 0
 
             score = capacity_waste * 10 - rating_bonus
@@ -122,6 +132,7 @@ def route_order(order, drivers, trucks, assignments):
                 }
             )
 
+    # No valid driver and truck combination.
     if not candidates:
         return {
             "success": False,
@@ -130,8 +141,13 @@ def route_order(order, drivers, trucks, assignments):
             "blocked_by": sorted(blocked),
         }
 
-    best = min(candidates, key=lambda item: item["score"])
+    # Select the lowest-scoring valid combination.
+    best = min(
+        candidates,
+        key=lambda item: item["score"],
+    )
 
+    # Prepare assignment details.
     assignment = {
         "order_id": order_id,
         "driver_id": best["driver"]["driver_id"],
@@ -139,17 +155,32 @@ def route_order(order, drivers, trucks, assignments):
         "truck_id": best["truck"]["truck_id"],
         "truck_type": best["truck"]["type"],
         "depot": best["truck"]["depot"],
+        # Distance details.
         "distance": best["distance"],
-        "estimated_hours": best["estimated_hours"],
+        "total_distance_km": round(
+            best["distance"]["total_distance_km"],
+            2,
+        ),
+        # Trip duration.
+        "estimated_hours": round(
+            best["estimated_hours"],
+            2,
+        ),
+        "estimated_trip_hours": round(
+            best["estimated_hours"],
+            2,
+        ),
         "priority": order["priority"],
         "status": "assigned",
         "reason": (
-            "Selected because the pair satisfies all hard constraints. "
-            "The scoring rule prefers less unused truck capacity and, "
-            "for express orders, higher driver ratings."
+            "Selected because the driver and truck satisfy all "
+            "hard constraints. The scoring rule prefers lower "
+            "unused truck capacity and, for express orders, "
+            "higher driver ratings."
         ),
     }
 
+    # Save assignment in the in-memory assignment dictionary.
     assignments[order_id] = assignment
 
     return {

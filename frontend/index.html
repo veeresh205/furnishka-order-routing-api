@@ -1,0 +1,271 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Furnishka | Order Routing Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f4f6fa;color:#182238}
+header{background:#172554;color:white;padding:22px 5%;display:flex;justify-content:space-between;align-items:center}
+header h2{margin:0}
+header span{font-size:13px;color:#bfdbfe}
+main{max-width:1150px;margin:30px auto;padding:0 20px}
+h1{margin-bottom:6px}
+.muted{color:#64748b;font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:25px 0}
+.card,.panel{background:white;padding:22px;border-radius:12px;box-shadow:0 2px 12px #0f172a0d}
+.card strong{display:block;font-size:30px;margin-top:10px;color:#1d4ed8}
+.tabs{display:flex;gap:10px;flex-wrap:wrap;margin:25px 0}
+button{border:0;border-radius:7px;padding:12px 18px;cursor:pointer;font-weight:bold;background:#e2e8f0;color:#1e293b}
+button.active,button.primary{background:#1d4ed8;color:white}
+button:hover{opacity:.88}
+.panel{margin-bottom:20px}
+.formgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:15px}
+label{display:block;font-size:13px;font-weight:bold;margin-bottom:6px}
+input,select{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:7px;background:white}
+.field{margin-bottom:14px}
+.checks{display:flex;gap:20px;flex-wrap:wrap;margin:12px 0}
+.checks label{display:flex;gap:7px;align-items:center}
+.checks input{width:auto}
+.result{padding:16px;background:#ecfdf5;border:1px solid #86efac;border-radius:9px;margin-top:18px}
+.error{background:#fff1f2;border:1px solid #fda4af;padding:15px;border-radius:8px;margin-top:15px}
+.hidden{display:none}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:12px;border-bottom:1px solid #e2e8f0}
+th{background:#f8fafc}
+.actions{display:flex;gap:7px;flex-wrap:wrap}
+.small{padding:7px 10px;font-size:12px}
+footer{text-align:center;color:#64748b;padding:30px;font-size:12px}
+@media(max-width:650px){.cards{grid-template-columns:1fr}.formgrid{grid-template-columns:1fr}header{gap:10px;flex-wrap:wrap}main{padding:0 12px}}
+</style>
+</head>
+<body>
+<header>
+  <h2>FURNISHKA</h2>
+  <span>DELIVERY ORDER ROUTING SYSTEM</span>
+</header>
+<main>
+  <h1>Order Routing Dashboard</h1>
+  <p class="muted">Manage deliveries, find suitable drivers and trucks, and track assignments.</p>
+
+  <section class="cards">
+    <div class="card">Total Drivers<strong id="driverCount">--</strong></div>
+    <div class="card">Total Trucks<strong id="truckCount">--</strong></div>
+    <div class="card">Assignments<strong id="assignmentCount">--</strong></div>
+  </section>
+
+  <nav class="tabs">
+    <button class="active" onclick="showTab('route',this)">Route Order</button>
+    <button onclick="showTab('drivers',this)">Drivers</button>
+    <button onclick="showTab('trucks',this)">Trucks</button>
+    <button onclick="showTab('assignments',this)">Assignments</button>
+  </nav>
+
+  <section id="route" class="panel">
+    <h2>Create Delivery Order</h2>
+    <p class="muted">Enter delivery information and let the routing engine find a valid driver and truck.</p>
+    <form id="orderForm">
+      <div class="formgrid">
+        <div class="field"><label>Order ID</label><input id="orderId" required placeholder="ORD-1001"></div>
+        <div class="field"><label>Customer Name</label><input id="customer" required placeholder="Customer name"></div>
+        <div class="field"><label>Pickup Latitude</label><input id="pickupLat" type="number" step="any" value="19.0625" required></div>
+        <div class="field"><label>Pickup Longitude</label><input id="pickupLon" type="number" step="any" value="72.8046" required></div>
+        <div class="field"><label>Drop Latitude</label><input id="dropLat" type="number" step="any" value="19.8629" required></div>
+        <div class="field"><label>Drop Longitude</label><input id="dropLon" type="number" step="any" value="73.0565" required></div>
+        <div class="field"><label>Weight (kg)</label><input id="weight" type="number" min="0.01" step="any" value="1500" required></div>
+        <div class="field"><label>Volume (m³)</label><input id="volume" type="number" min="0.01" step="any" value="10" required></div>
+        <div class="field"><label>Priority</label><select id="priority"><option value="standard">Standard</option><option value="express">Express</option></select></div>
+      </div>
+      <div class="checks">
+        <label><input id="temperature" type="checkbox"> Temperature controlled</label>
+        <label><input id="hazmat" type="checkbox"> Hazardous material</label>
+      </div>
+      <button class="primary" type="submit" id="routeButton">Find Best Driver &amp; Truck</button>
+      <button type="button" onclick="fillSample()">Load Sample Order</button>
+    </form>
+    <div id="routeResult"></div>
+  </section>
+
+  <section id="drivers" class="panel hidden">
+    <h2>Drivers</h2>
+    <button class="primary" onclick="loadDrivers()">Refresh Drivers</button>
+    <div id="driverTable"></div>
+  </section>
+
+  <section id="trucks" class="panel hidden">
+    <h2>Trucks</h2>
+    <button class="primary" onclick="loadTrucks()">Refresh Trucks</button>
+    <div id="truckTable"></div>
+  </section>
+
+  <section id="assignments" class="panel hidden">
+    <h2>Delivery Assignments</h2>
+    <button class="primary" onclick="loadAssignments()">Refresh Assignments</button>
+    <div id="assignmentTable"></div>
+  </section>
+</main>
+<footer>Furnishka Order Routing API · Powered by FastAPI</footer>
+
+<script>
+const API = window.location.origin;
+
+async function api(path, options={}) {
+  const response = await fetch(API + path, {
+    ...options,
+    headers: {"Content-Type":"application/json", ...(options.headers || {})}
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || JSON.stringify(data));
+  return data;
+}
+
+function showTab(id,button) {
+  document.querySelectorAll("main section.panel").forEach(s=>s.classList.add("hidden"));
+  document.getElementById(id).classList.remove("hidden");
+  document.querySelectorAll(".tabs button").forEach(b=>b.classList.remove("active"));
+  button.classList.add("active");
+  if(id==="drivers")loadDrivers();
+  if(id==="trucks")loadTrucks();
+  if(id==="assignments")loadAssignments();
+}
+
+function fillSample() {
+  document.getElementById("orderId").value="DEMO-"+Date.now().toString().slice(-6);
+  document.getElementById("customer").value="Demo Customer";
+  document.getElementById("pickupLat").value=19.0625;
+  document.getElementById("pickupLon").value=72.8046;
+  document.getElementById("dropLat").value=19.8629;
+  document.getElementById("dropLon").value=73.0565;
+  document.getElementById("weight").value=1500;
+  document.getElementById("volume").value=10;
+  document.getElementById("priority").value="standard";
+  document.getElementById("temperature").checked=false;
+  document.getElementById("hazmat").checked=false;
+}
+
+document.getElementById("orderForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const button=document.getElementById("routeButton");
+  const result=document.getElementById("routeResult");
+  button.disabled=true;
+  button.textContent="Finding best match...";
+  result.innerHTML="<p>Checking available drivers, trucks and delivery constraints...</p>";
+
+  const order={
+    order_id:document.getElementById("orderId").value.trim(),
+    customer:document.getElementById("customer").value.trim(),
+    pickup_lat:Number(document.getElementById("pickupLat").value),
+    pickup_lon:Number(document.getElementById("pickupLon").value),
+    drop_lat:Number(document.getElementById("dropLat").value),
+    drop_lon:Number(document.getElementById("dropLon").value),
+    weight_kg:Number(document.getElementById("weight").value),
+    volume_m3:Number(document.getElementById("volume").value),
+    temp_controlled:document.getElementById("temperature").checked,
+    hazmat:document.getElementById("hazmat").checked,
+    priority:document.getElementById("priority").value
+  };
+
+  try {
+    const data=await api("/orders/route",{method:"POST",body:JSON.stringify(order)});
+    if(data.success) {
+      const a=data.assignment;
+      result.innerHTML=`<div class="result"><h3>✓ Order successfully routed</h3>
+      <p><b>Order:</b> ${escapeHTML(order.order_id)}</p>
+      <p><b>Driver:</b> ${escapeHTML(a.driver_name || a.driver_id)}</p>
+      <p><b>Truck:</b> ${escapeHTML(a.truck_id)} (${escapeHTML(a.truck_type || "Vehicle")})</p>
+      <p><b>Status:</b> ${escapeHTML(a.status)}</p>
+      <p><b>Estimated distance:</b> ${a.total_distance_km ?? a.distance_km ?? "See assignment details"} km</p>
+      <p><b>Estimated trip time:</b> ${a.estimated_trip_hours ?? a.trip_hours ?? "See assignment details"} hours</p>
+      <p>${data.already_assigned ? "This order was already assigned." : "The routing engine selected a valid available combination."}</p></div>`;
+    } else {
+      result.innerHTML=`<div class="error"><h3>No valid assignment found</h3><p>${escapeHTML((data.blocked_by || ["No valid driver and truck combination."]).join(", "))}</p></div>`;
+    }
+    await refreshCounts();
+  } catch(err) {
+    result.innerHTML=`<div class="error"><b>Routing failed:</b> ${escapeHTML(err.message)}<p>Check that the API server is running and try again.</p></div>`;
+  } finally {
+    button.disabled=false;
+    button.textContent="Find Best Driver & Truck";
+  }
+});
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function tableHTML(headers,rows) {
+  if(!rows.length)return "<p>No records found.</p>";
+  return `<div style="overflow-x:auto"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+}
+
+async function loadDrivers() {
+  const target=document.getElementById("driverTable");
+  target.innerHTML="Loading...";
+  try {
+    const rows=await api("/drivers");
+    target.innerHTML=tableHTML(["ID","Name","Depot","Licence","Hours Today","On Duty"],rows.map(d=>
+      `<tr><td>${escapeHTML(d.driver_id)}</td><td>${escapeHTML(d.name)}</td><td>${escapeHTML(d.depot)}</td><td>${escapeHTML(d.licence_type)}</td><td>${escapeHTML(d.hours_driven_today)}</td><td>${d.on_duty?"Yes":"No"}</td></tr>`
+    ));
+  } catch(e){target.textContent=e.message;}
+}
+
+async function loadTrucks() {
+  const target=document.getElementById("truckTable");
+  target.innerHTML="Loading...";
+  try {
+    const rows=await api("/trucks");
+    target.innerHTML=tableHTML(["ID","Type","Depot","Weight Capacity","Volume Capacity","Status"],rows.map(t=>
+      `<tr><td>${escapeHTML(t.truck_id)}</td><td>${escapeHTML(t.truck_type)}</td><td>${escapeHTML(t.depot)}</td><td>${escapeHTML(t.capacity_kg)} kg</td><td>${escapeHTML(t.capacity_m3)} m³</td><td>${escapeHTML(t.status)}</td></tr>`
+    ));
+  } catch(e){target.textContent=e.message;}
+}
+
+async function loadAssignments() {
+  const target=document.getElementById("assignmentTable");
+  target.innerHTML="Loading...";
+  try {
+    const data=await api("/assignments");
+    const rows=Array.isArray(data)?data:(data.assignments || []);
+    target.innerHTML=tableHTML(["Order","Driver","Truck","Status","Actions"],rows.map(a=>{
+      const id=escapeHTML(a.order_id);
+      const status=String(a.status || "").toLowerCase();
+      let actions="";
+      if(status==="assigned") actions=`<button class="small primary" onclick="completeAssignment('${id}')">Complete</button><button class="small" onclick="cancelAssignment('${id}')">Cancel</button>`;
+      return `<tr><td>${id}</td><td>${escapeHTML(a.driver_name || a.driver_id)}</td><td>${escapeHTML(a.truck_id)}</td><td>${escapeHTML(a.status)}</td><td><div class="actions">${actions}</div></td></tr>`;
+    }));
+  } catch(e){target.textContent=e.message;}
+}
+
+async function completeAssignment(id) {
+  if(!confirm("Mark this delivery as completed?"))return;
+  try {await api(`/assignments/${encodeURIComponent(id)}/complete`,{method:"POST"});await loadAssignments();await refreshCounts();}
+  catch(e){alert(e.message);}
+}
+
+async function cancelAssignment(id) {
+  if(!confirm("Cancel this assignment?"))return;
+  try {await api(`/assignments/${encodeURIComponent(id)}`,{method:"DELETE"});await loadAssignments();await refreshCounts();}
+  catch(e){alert(e.message);}
+}
+
+async function refreshCounts() {
+  try {
+    const [drivers,trucks,assignments]=await Promise.all([
+      api("/drivers"),api("/trucks"),api("/assignments")
+    ]);
+    document.getElementById("driverCount").textContent=drivers.length;
+    document.getElementById("truckCount").textContent=trucks.length;
+    document.getElementById("assignmentCount").textContent=Array.isArray(assignments)?assignments.length:(assignments.assignments || []).length;
+  } catch(e) {
+    document.getElementById("driverCount").textContent="Offline";
+    document.getElementById("truckCount").textContent="Offline";
+    document.getElementById("assignmentCount").textContent="Offline";
+  }
+}
+
+refreshCounts();
+</script>
+</body>
+</html>
